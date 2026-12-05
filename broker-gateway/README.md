@@ -40,6 +40,7 @@ $env:PYTHONPATH = "broker-gateway/src;investment-journal/src;."
 
 - Schwab 交易识别 `Date,Action,Symbol` 及可用的 `Quantity,Price,Fees & Comm,Amount`。`MM/DD/YYYY as of MM/DD/YYYY` 用后一个生效日记录，不把前一个日期当成结算日。持仓识别 `Symbol,Qty (Quantity),Mkt Val (Market Value)` 及可用的市价、成本和损益字段；`Positions Total` 是汇总行，不是持仓。
 - Vanguard 交易识别 `Trade Date,Transaction Type,Symbol`、`Shares,Share Price,Principal Amount,Commission Fees` 或 `Commissions and Fees`、`Net Amount` 等列；持仓识别 `Symbol,Shares,Total Value`。同一文件内的持仓与交易段一起预览和提交。含 `Symbol/Cusip`、`Cost basis method` 和 `Date acquired` 的成本批次表不作为当前持仓导入。
+- Vanguard `Overview` 也可用作持仓来源：`Current balance` 记为持仓市值，日期前缀后的 `Current price` 记为市价，无报价记空。按文件实际观察时间传 `--observed-at`，不要使用导入时间。货币市场基金仍是基金持仓，不能把它的市值当作可交易现金。非标准证券代码仍会阻止整份文件导入，避免遗漏持仓。
 - 独立现金 CSV 可使用 `Currency,Cash Balance,Available to Trade`；至少填一个金额，首版只支持 USD。Schwab 持仓中的 `Cash & Cash Investments` 只提供余额，不当作可交易资金。缺失持仓、金额或费用不补零。
 - 支持 UTF-8 CSV（可以带 BOM），日期为 ISO 或美国月/日/年格式，持仓须是按标的汇总的股票、ETF 或基金记录。Vanguard 部分导出含非标准证券标识、超过当前模型精度的价格，或缺少成交字段的再投资记录，预览会提示并停止。遇到格式不匹配时，先用合成或脱敏样本验证，不要修改真实数据来绕过校验。
 
@@ -47,3 +48,4 @@ $env:PYTHONPATH = "broker-gateway/src;investment-journal/src;."
 
 - 有券商成交 ID 时优先使用该 ID；同一 ID 的经济字段冲突会阻止整批导入。没有 ID 时，用规范字段和文件内出现序号匹配。同一文件内的两笔相同成交会保留两笔，但单独出现在两个文件的相同成交无法可靠区分。
 - 成交日志与导入数据在同一 DuckDB 事务提交。提交成功后，原文件按内容哈希移到 `imports/archive/`；文件名和券商账户号不写入来源字段。归档失败但已入库时，修复目录权限后重新预览及确认，已有记录会去重。
+- 首次导入未知标的的成交时，在同一事务中补登记该标的，默认不启用且不加入关注列表，不覆盖已存在的标的资料。

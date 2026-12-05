@@ -257,6 +257,21 @@ class CsvImportService:
             cash = [r for r in preview.cash if r.snapshot_id not in existing]
             journals = 0
             journal = JournalService(self._db)
+            execution_symbols = sorted(
+                {
+                    record.symbol
+                    for record in transactions
+                    if record.transaction_type in EXECUTIONS
+                    and record.symbol is not None
+                }
+            )
+            if execution_symbols:
+                # 历史成交需要日志引用，但不能因此启用行情或规划。
+                self._db.execute(
+                    "INSERT INTO symbol (symbol, is_active) "
+                    "SELECT unnest(?), FALSE ON CONFLICT DO NOTHING",
+                    [execution_symbols],
+                )
             for record in transactions:
                 self._insert("broker_transaction", record, _TRANSACTION_FIELDS)
                 if record.transaction_type in EXECUTIONS:

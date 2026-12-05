@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -16,6 +17,7 @@ class CsvFormat:
     required: frozenset[str]
     aliases: dict[str, tuple[str, ...]]
     rejected_header: tuple[frozenset[str], str] | None = None
+    header_key: Callable[[str], str] = label
 
     def rejection(self, header: list[str]) -> str | None:
         if self.rejected_header is None:
@@ -24,7 +26,7 @@ class CsvFormat:
         return message if columns <= {label(cell) for cell in header} else None
 
     def columns(self, header: list[str]) -> dict[str, list[int]]:
-        keys = [label(cell) for cell in header]
+        keys = [self.header_key(cell) for cell in header]
         return {
             field: [idx for idx, key in enumerate(keys) if key in names]
             for field, names in self.aliases.items()

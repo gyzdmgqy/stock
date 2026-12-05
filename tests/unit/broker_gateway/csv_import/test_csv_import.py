@@ -90,6 +90,31 @@ def test_schwab_preview_confirmation_archive_and_journal(local):
     }
 
 
+def test_import_registers_unknown_execution_symbol_without_enabling_it(local):
+    db, raw, service = local
+    ticker = "TESTX"
+    path = write(raw, SCHWAB + BUY + SELL.replace("MSFT", ticker))
+    preview = schwab(service, path)
+    assert (
+        db.execute("SELECT 1 FROM symbol WHERE symbol = ?", [ticker]).fetchone() is None
+    )
+    result = service.commit(preview, confirmation_token=preview.confirmation_token)
+    assert result.transactions_inserted == result.journal_entries_created == 2
+    assert db.execute(
+        "SELECT symbol, is_active, asset_type FROM symbol WHERE symbol IN (?, 'MSFT') ORDER BY symbol",
+        [ticker],
+    ).fetchall() == [("MSFT", True, "STOCK"), (ticker, False, None)]
+    assert (
+        db.execute(
+            "SELECT 1 FROM watchlist_symbol WHERE symbol = ?", [ticker]
+        ).fetchone()
+        is None
+    )
+    assert db.execute(
+        "SELECT 1 FROM journal_entry WHERE symbol = ?", [ticker]
+    ).fetchone() == (1,)
+
+
 def test_vanguard_maps_signed_sales_and_non_execution(local):
     db, raw, service = local
     path = write(
@@ -108,6 +133,49 @@ def test_vanguard_maps_signed_sales_and_non_execution(local):
     result = service.commit(preview, confirmation_token=preview.confirmation_token)
     assert result.transactions_inserted == 2
     assert result.journal_entries_created == count(db, "journal_entry") == 1
+
+
+VANGUARD_OVERVIEW = (
+    'Symbol,Name,Current balance,Quantity,"As of 12/04/2026 06:30 p.m., ET Current price",'
+    '"As of 12/04/2026 06:30 p.m., ET Last price change ($/%)",'
+    "Total unrealized capital gain/loss ($/%),Investment type,Expense ratio\n"
+)
+
+
+def test_vanguard_overview_normalizes_positions_not_cash(local):
+    db, raw, service = local
+    path = write(
+        raw,
+        VANGUARD_OVERVIEW
+        + 'VOO,Example ETF,"$1,000.00",2.000,$500.00,$0.00 / 0%,,ETF,0.03%\n'
+        + "VMFXX,Money market fund,$50.00,50.000,$1.00,,,Mutual Fund,0.10%\n"
+        + "TESTX,Example stock,\u2014,1.000,\u2014,,,Stock,\n",
+    )
+    with pytest.raises(CsvImportError, match="观察时间"):
+        vanguard(service, path)
+    observed = datetime(2026, 12, 4, 23, 30, tzinfo=UTC)
+    preview = vanguard(service, path, observed_at=observed)
+    voo, money_fund, unpriced = preview.positions
+    assert voo.observed_at == observed
+    assert (voo.market_price, voo.market_value) == (Decimal("500"), Decimal("1000"))
+    assert money_fund.symbol == "VMFXX" and not preview.cash
+    assert unpriced.market_value is unpriced.market_price is None
+    assert not preview.transactions
+    assert count(db, "portfolio_position_snapshot") == 0
+    result = service.commit(preview, confirmation_token=preview.confirmation_token)
+    assert result.positions_inserted == 3 and result.cash_inserted == 0
+
+
+def test_vanguard_overview_does_not_guess_nonstandard_security(local):
+    db, raw, service = local
+    path = write(
+        raw,
+        VANGUARD_OVERVIEW + "TEST XX,Example security,\u2014,1.000,\u2014,,,Stock,\n",
+    )
+    with pytest.raises(CsvImportError, match="证券代码") as exc:
+        vanguard(service, path, observed_at=datetime(2026, 12, 4, 23, 30, tzinfo=UTC))
+    assert exc.value.row == 2
+    assert path.exists() and count(db, "portfolio_position_snapshot") == 0
 
 
 def test_schwab_as_of_date_is_effective_date_not_settlement(local):
@@ -316,7 +384,7 @@ def test_journal_failure_rolls_back_all_records(local, monkeypatch):
     from investment_journal.services.journal_service import JournalService
 
     db, raw, service = local
-    path = write(raw, SCHWAB + BUY)
+    path = write(raw, SCHWAB + BUY.replace("MSFT", "TESTX"))
     preview = schwab(service, path)
 
     def fail(*args, **kwargs):
@@ -328,6 +396,7 @@ def test_journal_failure_rolls_back_all_records(local, monkeypatch):
             service.commit(preview, confirmation_token=preview.confirmation_token)
     assert path.exists()
     assert count(db, "broker_transaction") == count(db, "journal_entry") == 0
+    assert db.execute("SELECT 1 FROM symbol WHERE symbol = 'TESTX'").fetchone() is None
     service.commit(preview, confirmation_token=preview.confirmation_token)
     assert count(db, "journal_entry") == 1
 
