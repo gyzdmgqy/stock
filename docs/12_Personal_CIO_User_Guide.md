@@ -10,9 +10,9 @@ Personal CIO 是本地投资审阅工具。它把市场行情和账户记录整�
 
 ```powershell
 python -m venv .venv
-..venvScriptspython.exe -m pip install -r requirements.txt
-..venvScriptspython.exe scripts/init_workspace.py
-..venvScriptspython.exe scripts/init_db.py
+& './.venv/Scripts/python.exe' -m pip install -r requirements.txt
+& './.venv/Scripts/python.exe' scripts/init_workspace.py
+& './.venv/Scripts/python.exe' scripts/init_db.py
 ```
 
 默认数据库为 `data/db/personal_cio.duckdb`。初始化可重复运行，应用待执行迁移并补齐种子，不清空历史数据，也不覆盖已入库账户设置。macOS 或 Linux 使用 `.venv/bin/python`，创建环境时可用 `python3`。
@@ -32,11 +32,11 @@ python -m venv .venv
 $env:PYTHONPATH = "broker-gateway/src;investment-journal/src;."
 
 # 交易 CSV：把示例文件名换成实际文件名。
-..venvScriptspython.exe -m broker_gateway.csv_import SCHWAB SCHWAB_ROTH imports/raw/schwab/transactions.csv
-..venvScriptspython.exe -m broker_gateway.csv_import VANGUARD VANGUARD_ROTH imports/raw/vanguard/transactions.csv
+& './.venv/Scripts/python.exe' -m broker_gateway.csv_import SCHWAB SCHWAB_ROTH imports/raw/schwab/transactions.csv
+& './.venv/Scripts/python.exe' -m broker_gateway.csv_import VANGUARD VANGUARD_ROTH imports/raw/vanguard/transactions.csv
 
 # 持仓或现金 CSV：把示例时间换成文件对应的实际观察时间。
-..venvScriptspython.exe -m broker_gateway.csv_import SCHWAB SCHWAB_ROTH imports/raw/schwab/positions.csv --observed-at "2026-06-08T15:00:00-05:00"
+& './.venv/Scripts/python.exe' -m broker_gateway.csv_import SCHWAB SCHWAB_ROTH imports/raw/schwab/positions.csv --observed-at "2026-06-08T15:00:00-05:00"
 ```
 
 - 持仓和现金必须提供带时区的 `--observed-at`。如果一个文件同时有持仓和成交，也要提供观察时间。带账户号列的文件可加 `--verify-source-account`，在不回显的提示中核对真正的券商账号。命令里的 `SCHWAB_ROTH` 和 `VANGUARD_ROTH` 是本地别名。
@@ -67,10 +67,10 @@ reviews:
 ## 4. 收盘后运行日流程
 
 ```powershell
-..venvScriptspython.exe scripts/run_daily_pipeline.py
+& './.venv/Scripts/python.exe' scripts/run_daily_pipeline.py
 
 # 不联网，只用 DuckDB 已有行情。仍会写库和生成报告。
-..venvScriptspython.exe scripts/run_daily_pipeline.py --offline
+& './.venv/Scripts/python.exe' scripts/run_daily_pipeline.py --offline
 ```
 
 正常模式仅补齐窗口缺失或不完整的日线，不覆盖完整记录。默认分析窗口为 220 个交易日，另读一日用于前一交易日的指标计算。非交易日或尚未收盘时跳过；交易所日历处理提前收市。脚本处理当前芝加哥业务日，没有 `--date` 历史回放参数。
@@ -89,7 +89,7 @@ reviews:
 ## 5. 在仪表盘审阅
 
 ```powershell
-..venvScriptspython.exe -m streamlit run apps/dashboard.py --server.address 127.0.0.1
+& './.venv/Scripts/python.exe' -m streamlit run apps/dashboard.py --server.address 127.0.0.1
 ```
 
 浏览器打开 [127.0.0.1:8501](http://127.0.0.1:8501)。端口被占用时加 `--server.port 8502` 并使用对应地址。只允许本机访问，不用公网转发。
@@ -108,6 +108,7 @@ reviews:
 
 ## 6. 复盘与常见问题
 
+- **初始化报 `cannot import name 'ArgsKwargs'`**：检查当前 Python 和 `.venv/Lib/site-packages/pydantic_core/` 下 `.pyd` 文件的版本是否一致，例如 Python 3.13 不能加载 `cp312` 扩展。若版本不符，停止使用旧环境的进程，用 `Rename-Item -LiteralPath .venv -NewName .venv-backup` 保留旧环境（若同名目录已存在，换一个未使用的名称），然后从第 1 节第一行重建。不要在旧 `.venv` 上覆盖创建，也不要提交备份目录。重建环境不删除 `data/db/` 或导入文件。
 - **复盘**：先看当时的计划理由和失效条件，再比较实际决策、成交与结果。5、20、60 个交易日的回看和周期复盘目前由[投资日志服务](../investment-journal/README.md)生成，仪表盘只展示已入库结果，日流程不会自动生成这些复盘。计划回看从计划日收盘起算；成交回看从逐笔成交价起算，不等同于已实现净损益。
 - **没有草稿**：先看简报里的数据缺口与计划理由。常见是 `WATCH`、Vanguard 个股策略限制、时效或事件门槛、无可交易资金或可卖股数证据。不要靠补假数据或改权限强行生成。
 - **简报没有更新**：检查是否尚未收盘或休市，是否使用了正确的数据库，离线模式是否缺行情，以及输出目录是否可写。不要根据之前的报告判断今天已运行。
