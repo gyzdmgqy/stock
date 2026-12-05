@@ -1,7 +1,8 @@
 import csv
 import io
 from collections import Counter
-from datetime import datetime
+from collections.abc import Callable
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 from pydantic import ValidationError
@@ -43,6 +44,8 @@ def read_rows(data: bytes, transactions: CsvFormat, positions: CsvFormat):
             if not any(cell.strip() for cell in cells):
                 continue
             for schema in (transactions, positions, CASH):
+                if message := schema.rejection(cells):
+                    raise CsvImportError(ErrorType.CSV_PARSE_ERROR, message, row=row)
                 columns = schema.columns(cells)
                 if not schema.required <= columns.keys():
                     continue
@@ -111,11 +114,17 @@ def transaction_facts(transaction: BrokerTransaction) -> dict:
 
 class TransactionNormalizer:
     def __init__(
-        self, account: Account, source_file: str, types: dict[str, TransactionType]
+        self,
+        account: Account,
+        source_file: str,
+        types: dict[str, TransactionType],
+        *,
+        parse_trade_date: Callable[[str, str, int], date | None] = session_date,
     ) -> None:
         self.account = account
         self.source_file = source_file
         self.types = types
+        self.parse_trade_date = parse_trade_date
         self.occurrences: Counter[str] = Counter()
 
     def normalize(self, fields: dict[str, str], row: int) -> BrokerTransaction:
@@ -131,7 +140,7 @@ class TransactionNormalizer:
         if action in {"buy to open", "buy to close", "sell to open", "sell to close"}:
             raise validation("首版不支持期权成交。", row)
         transaction_type = self.types.get(action, TransactionType.OTHER)
-        trade_date = session_date(fields["trade_date"], "trade_date", row)
+        trade_date = self.parse_trade_date(fields["trade_date"], "trade_date", row)
         if trade_date is None:
             raise validation("缺少交易日期。", row)
         ticker = symbol(fields["symbol"], row)

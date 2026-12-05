@@ -31,10 +31,15 @@ POSITIONS = CsvFormat(
         "market_price": ("price",),
         "market_value": ("mkt val (market value)", "market value", "mkt val"),
         "cost_basis": ("cost basis",),
-        "unrealized_pnl": ("gain $", "gain/loss $", "unrealized gain/loss"),
-        "unrealized_pnl_percent": ("gain %", "gain/loss %"),
+        "unrealized_pnl": (
+            "gain $",
+            "gain/loss $",
+            "gain $ (gain/loss $)",
+            "unrealized gain/loss",
+        ),
+        "unrealized_pnl_percent": ("gain %", "gain/loss %", "gain % (gain/loss %)"),
         "portfolio_weight": ("% of acct", "% of account"),
-        "security_type": ("security type",),
+        "security_type": ("security type", "asset type"),
     },
 )
 TYPES = {
@@ -52,4 +57,4 @@ TYPES = {
     "bank sweep out": TransactionType.CASH_SWEEP,
 }
 CASH_ROWS = {"cash & cash investments", "cash and cash investments"}
-TOTAL_ROWS = {"account total", "total"}
+TOTAL_ROWS = {"account total", "positions total", "total"}

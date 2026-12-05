@@ -38,10 +38,10 @@ $env:PYTHONPATH = "broker-gateway/src;investment-journal/src;."
 
 ## 首版支持的格式
 
-- Schwab 交易识别 `Date,Action,Symbol` 及可用的 `Quantity,Price,Fees & Comm,Amount`；持仓识别 `Symbol,Qty (Quantity),Mkt Val (Market Value)` 及可用的市价、成本等字段。
-- Vanguard 交易识别 `Trade Date,Transaction Type,Symbol`、`Shares,Share Price,Principal Amount,Commission Fees,Net Amount` 等列；持仓识别 `Symbol,Shares,Total Value`。同一文件内的持仓与交易段一起预览和提交。
+- Schwab 交易识别 `Date,Action,Symbol` 及可用的 `Quantity,Price,Fees & Comm,Amount`。`MM/DD/YYYY as of MM/DD/YYYY` 用后一个生效日记录，不把前一个日期当成结算日。持仓识别 `Symbol,Qty (Quantity),Mkt Val (Market Value)` 及可用的市价、成本和损益字段；`Positions Total` 是汇总行，不是持仓。
+- Vanguard 交易识别 `Trade Date,Transaction Type,Symbol`、`Shares,Share Price,Principal Amount,Commission Fees` 或 `Commissions and Fees`、`Net Amount` 等列；持仓识别 `Symbol,Shares,Total Value`。同一文件内的持仓与交易段一起预览和提交。含 `Symbol/Cusip`、`Cost basis method` 和 `Date acquired` 的成本批次表不作为当前持仓导入。
 - 独立现金 CSV 可使用 `Currency,Cash Balance,Available to Trade`；至少填一个金额，首版只支持 USD。Schwab 持仓中的 `Cash & Cash Investments` 只提供余额，不当作可交易资金。缺失持仓、金额或费用不补零。
-- 支持 UTF-8 CSV（可以带 BOM），日期为 ISO 或美国月/日/年格式，持仓须是按标的汇总的股票、ETF 或基金记录。暂未用真实导出验证各页面的变体。遇到列名不匹配时，先用合成或脱敏样本验证，不要修改真实数据来绕过校验。
+- 支持 UTF-8 CSV（可以带 BOM），日期为 ISO 或美国月/日/年格式，持仓须是按标的汇总的股票、ETF 或基金记录。Vanguard 部分导出含非标准证券标识、超过当前模型精度的价格，或缺少成交字段的再投资记录，预览会提示并停止。遇到格式不匹配时，先用合成或脱敏样本验证，不要修改真实数据来绕过校验。
 
 ## 重复导入与归档
 

@@ -110,6 +110,69 @@ def test_vanguard_maps_signed_sales_and_non_execution(local):
     assert result.journal_entries_created == count(db, "journal_entry") == 1
 
 
+def test_schwab_as_of_date_is_effective_date_not_settlement(local):
+    db, raw, service = local
+    row = "06/08/2026 as of 06/05/2026,MoneyLink Transfer,,,,,,42\n"
+    path = write(raw, SCHWAB + row)
+    (transaction,) = schwab(service, path).transactions
+    assert transaction.trade_date == date(2026, 6, 5)
+    assert transaction.settlement_date is None
+    assert transaction.transaction_type is TransactionType.TRANSFER
+    assert count(db, "broker_transaction") == 0 and path.exists()
+
+
+def test_schwab_as_of_rejects_invalid_posting_date(local):
+    _, raw, service = local
+    row = "06/31/2026 as of 06/05/2026,MoneyLink Transfer,,,,,,42\n"
+    with pytest.raises(CsvImportError, match="trade_date"):
+        schwab(service, write(raw, SCHWAB + row))
+
+
+def test_schwab_positions_export_totals_and_gain_columns(local):
+    _, raw, service = local
+    header = (
+        "Symbol,Qty (Quantity),Price,Mkt Val (Market Value),"
+        "Gain $ (Gain/Loss $),Gain % (Gain/Loss %),Asset Type\n"
+    )
+    rows = "MSFT,2,400,800,60,8.1%,Equity\nCash & Cash Investments,,,42,,,\n"
+    total = "Positions Total,,,842,60,8.1%,\n"
+    observed = datetime(2026, 6, 5, 20, tzinfo=UTC)
+    preview = schwab(service, write(raw, header + rows + total), observed_at=observed)
+    (position,) = preview.positions
+    assert position.unrealized_pnl == Decimal("60")
+    assert position.unrealized_pnl_percent == pytest.approx(0.081)
+    assert preview.cash[0].cash_balance == Decimal("42")
+    with pytest.raises(CsvImportError, match="汇总行后还有同类数据"):
+        schwab(service, write(raw, header + total + rows), observed_at=observed)
+    with pytest.raises(CsvImportError, match="不支持期权持仓"):
+        schwab(
+            service,
+            write(raw, header + rows.replace("Equity", "Option")),
+            observed_at=observed,
+        )
+
+
+def test_vanguard_commissions_and_fees_column(local):
+    _, raw, service = local
+    header = VANGUARD.replace("Commission Fees", "Commissions and Fees")
+    row = "0000123,2026-06-05,,Sell,Sell,Fund,VOO,-1,500,500,0.25,499.75\n"
+    (transaction,) = vanguard(service, write(raw, header + row)).transactions
+    assert transaction.fee == Decimal("0.25")
+
+
+def test_vanguard_cost_basis_lots_are_not_current_positions(local):
+    db, raw, service = local
+    path = write(
+        raw,
+        "Account,Symbol/Cusip,Name,Position type,Cost basis method,Date acquired,"
+        "Quantity,Cost per share,Total cost,Market value as of 01/02/2026\n"
+        "0000123,VOO,Fund,Long,FIFO,01/02/2025,1,500,500,550\n",
+    )
+    with pytest.raises(CsvImportError, match="成本批次"):
+        vanguard(service, path, observed_at=datetime(2026, 1, 2, 20, tzinfo=UTC))
+    assert count(db, "portfolio_position_snapshot") == 0 and path.exists()
+
+
 def test_overlapping_files_preserve_identical_fills_within_export(local):
     db, raw, service = local
     previous = schwab(service, write(raw, SCHWAB + BUY + BUY))

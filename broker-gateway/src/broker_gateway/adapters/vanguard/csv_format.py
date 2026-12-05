@@ -15,7 +15,7 @@ TRANSACTIONS = CsvFormat(
         "symbol": ("symbol", "ticker"),
         "quantity": ("shares", "quantity"),
         "price": ("share price", "price"),
-        "fee": ("commission fees", "commission fee", "fees"),
+        "fee": ("commissions and fees", "commission fees", "commission fee", "fees"),
         "net_amount": ("net amount", "amount"),
         "gross_amount": ("principal amount", "gross amount"),
     },
@@ -34,6 +34,10 @@ POSITIONS = CsvFormat(
         "unrealized_pnl": ("unrealized gain/loss",),
         "unrealized_pnl_percent": ("unrealized gain/loss %",),
     },
+    rejected_header=(
+        frozenset({"symbol/cusip", "cost basis method", "date acquired"}),
+        "这是 Vanguard 成本批次明细，请另行导出账户汇总持仓。",
+    ),
 )
 TYPES = {
     **COMMON_TYPES,

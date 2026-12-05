@@ -15,6 +15,13 @@ class CsvFormat:
     section: Section
     required: frozenset[str]
     aliases: dict[str, tuple[str, ...]]
+    rejected_header: tuple[frozenset[str], str] | None = None
+
+    def rejection(self, header: list[str]) -> str | None:
+        if self.rejected_header is None:
+            return None
+        columns, message = self.rejected_header
+        return message if columns <= {label(cell) for cell in header} else None
 
     def columns(self, header: list[str]) -> dict[str, list[int]]:
         keys = [label(cell) for cell in header]
