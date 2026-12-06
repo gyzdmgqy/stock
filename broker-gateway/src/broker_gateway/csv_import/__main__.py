@@ -31,6 +31,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="以不回显的方式输入并核对 CSV 中的券商账户号",
     )
+    parser.add_argument(
+        "--skip-position-symbol",
+        metavar="SYMBOL",
+        help="仅 Vanguard：按 CSV 原始代码排除一条已确认不导入的持仓",
+    )
     args = parser.parse_args(argv)
     if not args.db.is_file():
         print("请先初始化 DuckDB。", file=sys.stderr)
@@ -47,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
                 account_id=args.account_id,
                 observed_at=args.observed_at,
                 source_account=source_account,
+                skip_position_symbol=args.skip_position_symbol,
             )
             print(json.dumps(preview.review_payload(), ensure_ascii=False, indent=2))
             if (

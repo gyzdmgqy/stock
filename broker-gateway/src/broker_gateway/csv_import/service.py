@@ -104,11 +104,19 @@ class CsvImportService:
         account_id: str,
         observed_at: datetime | None = None,
         source_account: str | None = None,
+        skip_position_symbol: str | None = None,
     ) -> ImportPreview:
         try:
             broker = Broker(broker)
         except ValueError as exc:
             raise validation("券商不受支持。") from exc
+        skip_symbol = None
+        if skip_position_symbol is not None:
+            if broker is not Broker.VANGUARD:
+                raise validation("仅 Vanguard CSV 支持显式排除一条持仓。")
+            skip_symbol = skip_position_symbol.strip().casefold()
+            if not skip_symbol:
+                raise validation("必须提供要排除的原始持仓代码。")
         account = self._account(broker, account_id)
         if observed_at is not None and (
             not isinstance(observed_at, datetime) or observed_at.utcoffset() is None
@@ -125,6 +133,7 @@ class CsvImportService:
         ended: set[str] = set()
         source_unverified = False
         repeated = 0
+        skipped_position: tuple[int, str] | None = None
         for section, row, fields in read_rows(
             data, trans_adapter.TRANSACTIONS, pos_adapter.POSITIONS
         ):
@@ -170,6 +179,17 @@ class CsvImportService:
 
             if observed_at is None:
                 raise validation("导入持仓或现金时，必须提供带时区的观察时间。", row)
+            original_symbol = fields.get("symbol", "")
+            if (
+                skip_symbol is not None
+                and section == "positions"
+                and ticker not in pos_adapter.CASH_ROWS
+                and original_symbol.casefold() == skip_symbol
+            ):
+                if skipped_position is not None:
+                    raise validation("要排除的持仓代码出现多行，无法只排除一条。", row)
+                skipped_position = (row, original_symbol)
+                continue
             try:
                 if section == "cash" or ticker in pos_adapter.CASH_ROWS:
                     if cash:
@@ -195,6 +215,8 @@ class CsvImportService:
             sources != {source_account.strip()} or source_unverified
         ):
             raise validation("文件账户与指定的券商账户不一致或无法验证。")
+        if skip_symbol is not None and skipped_position is None:
+            raise validation("未找到要排除的持仓，请核对 CSV 上的原始代码。")
         if not (transactions or positions or cash):
             raise validation("CSV 没有可导入的记录。")
 
@@ -211,6 +233,11 @@ class CsvImportService:
             warnings.append("存在 OTHER 类型记录，请核对未识别的交易类型。")
         if positions:
             warnings.append("未出现在文件中的持仓不会被记为零。")
+        if skipped_position is not None:
+            line, original_symbol = skipped_position
+            warnings.append(
+                f"按用户指定排除第 {line} 行持仓（{original_symbol}）；本次不是完整持仓快照。"
+            )
         draft = ImportPreview(
             path,
             checksum,

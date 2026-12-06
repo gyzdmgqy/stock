@@ -37,9 +37,12 @@ $env:PYTHONPATH = "broker-gateway/src;investment-journal/src;."
 
 # 持仓或现金 CSV：把示例时间换成文件对应的实际观察时间。
 & './.venv/Scripts/python.exe' -m broker_gateway.csv_import SCHWAB SCHWAB_ROTH imports/raw/schwab/positions.csv --observed-at "2026-06-08T15:00:00-05:00"
+& './.venv/Scripts/python.exe' -m broker_gateway.csv_import VANGUARD VANGUARD_ROTH 'imports/raw/vanguard/Account - Overview.csv' --observed-at '2026-06-08T16:00:00-04:00'
 ```
 
+- 文件路径有空格时，把整个路径放在一对引号里。命令必须按顺序提供券商、本地账户 ID 和 CSV 路径，不能只给文件名。Vanguard `Overview` 可按表头的美东时间填写 `--observed-at`。
 - 持仓和现金必须提供带时区的 `--observed-at`。如果一个文件同时有持仓和成交，也要提供观察时间。带账户号列的文件可加 `--verify-source-account`，在不回显的提示中核对真正的券商账号。命令里的 `SCHWAB_ROTH` 和 `VANGUARD_ROTH` 是本地别名。
+- 仅 Vanguard 如需排除一条已核实不导入的持仓，可附加 `--skip-position-symbol 'EXAMPLE WS'`。用 CSV 的原始 `Symbol`，不要改成其他平台的代码形式。预览会列出排除的代码和行号，导入后这不是完整持仓快照；原始文件仍完整归档。
 - 预览不写库。核对后输入 `IMPORT` 才会写入，其他输入会取消。提交成功后原文件移到 `imports/archive/`。如果提示已入库但归档失败，修复目录权限后重新预览确认，已有成交不会重复写入。
 - 持仓没出现不等于已经清仓。独立现金 CSV 可用 `Currency,Cash Balance,Available to Trade`，首版只支持 USD；没有明确的可交易现金就留空，不把现金余额或购买力填进去。
 - 成交优先按券商成交 ID 去重。没有 ID 时，两个文件里相同的成交可能无法区分，历史流水尽量使用不重叠的导出范围。账户号、真实 CSV 和导入预览不要贴到聊天或提交到 Git。
