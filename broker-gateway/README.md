@@ -28,11 +28,11 @@ Phase 9 通过 `broker_gateway.drafts.OrderDraftService` 读取已入库的当�
 先初始化 DuckDB。原始文件放在仓库的 `imports/raw/schwab/` 或 `imports/raw/vanguard/` 下，每份文件只包含一个账户。从仓库根目录运行：
 
 ```powershell
-$env:PYTHONPATH = "broker-gateway/src;investment-journal/src;."
-.\.venv\Scripts\python.exe -m broker_gateway.csv_import SCHWAB SCHWAB_ROTH imports/raw/schwab/transactions.csv
+./.venv/Scripts/python.exe scripts/import_broker_csv.py SCHWAB SCHWAB_ROTH imports/raw/schwab/transactions.csv
+./.venv/Scripts/python.exe scripts/import_broker_csv.py VANGUARD VANGUARD_ROTH 'imports/raw/vanguard/positions.csv'
 ```
 
-持仓或现金导入必须用 `--observed-at` 提供实际观察时间，例如 `2026-06-05T15:00:00-05:00`。系统用 `America/Chicago` 确定快照日期，入库时间统一存为 UTC。有账户号列时可加 `--verify-source-account`，在不回显的提示中输入 CSV 上的账户号；否则请在确认前手动核对导出文件归属。
+脚本不需要设置 `PYTHONPATH`。Vanguard `Overview` 自动读出表头的美东观察时间，其他无法读出时间的持仓或现金文件才需要用 `--observed-at` 补充，例如 `2026-06-05T15:00:00-05:00`。系统用 `America/Chicago` 确定快照日期，入库时间统一存为 UTC。有账户号列时可加 `--verify-source-account`，在不回显的提示中输入 CSV 上的账户号；否则请在确认前手动核对导出文件归属。
 
 本地终端会显示规范化记录、警告和已入库 ID。确认后输入 `IMPORT`；其他输入取消，原文件不移动。不要把真实预览或导出粘贴到聊天、工单或 Git。
 
@@ -40,8 +40,8 @@ $env:PYTHONPATH = "broker-gateway/src;investment-journal/src;."
 
 - Schwab 交易识别 `Date,Action,Symbol` 及可用的 `Quantity,Price,Fees & Comm,Amount`。`MM/DD/YYYY as of MM/DD/YYYY` 用后一个生效日记录，不把前一个日期当成结算日。持仓识别 `Symbol,Qty (Quantity),Mkt Val (Market Value)` 及可用的市价、成本和损益字段；`Positions Total` 是汇总行，不是持仓。
 - Vanguard 交易识别 `Trade Date,Transaction Type,Symbol`、`Shares,Share Price,Principal Amount,Commission Fees` 或 `Commissions and Fees`、`Net Amount` 等列；持仓识别 `Symbol,Shares,Total Value`。同一文件内的持仓与交易段一起预览和提交。含 `Symbol/Cusip`、`Cost basis method` 和 `Date acquired` 的成本批次表不作为当前持仓导入。
-- Vanguard `Overview` 也可用作持仓来源：`Current balance` 记为持仓市值，日期前缀后的 `Current price` 记为市价，无报价记空。按文件实际观察时间传 `--observed-at`，不要使用导入时间。货币市场基金仍是基金持仓，不能把它的市值当作可交易现金。
-- 非标准证券代码默认阻止导入。仅 Vanguard 可用 `--skip-position-symbol 'EXAMPLE WS'` 显式排除一条已确认不导入的持仓。必须匹配 CSV 原始代码的完整文本，不区分大小写，不能匹配成交、现金或汇总行。未匹配或匹配多行会报错；成功时预览标出被排除的行，该次快照不完整，原始 CSV 原样归档。
+- Vanguard `Overview` 的 `Current balance` 记为持仓市值，日期前缀后的 `Current price` 记为市价，无报价记空。货币市场基金仍是基金持仓，不能把它的市值当作可交易现金。
+- Vanguard 持仓缺少或无法识别证券代码时自动跳过，预览标出行号及快照不完整提示，原始 CSV 原样归档。该规则不适用于交易、现金、已识别持仓的数值错误或混合账户。
 - 独立现金 CSV 可使用 `Currency,Cash Balance,Available to Trade`；至少填一个金额，首版只支持 USD。Schwab 持仓中的 `Cash & Cash Investments` 只提供余额，不当作可交易资金。缺失持仓、金额或费用不补零。
 - 支持 UTF-8 CSV（可以带 BOM），日期为 ISO 或美国月/日/年格式，持仓须是按标的汇总的股票、ETF 或基金记录。Vanguard 部分导出含非标准证券标识、超过当前模型精度的价格，或缺少成交字段的再投资记录，预览会提示并停止。遇到格式不匹配时，先用合成或脱敏样本验证，不要修改真实数据来绕过校验。
 

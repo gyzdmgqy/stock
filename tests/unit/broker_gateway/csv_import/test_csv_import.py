@@ -1,4 +1,6 @@
+import os
 import subprocess
+import sys
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -151,10 +153,8 @@ def test_vanguard_overview_normalizes_positions_not_cash(local):
         + "VMFXX,Money market fund,$50.00,50.000,$1.00,,,Mutual Fund,0.10%\n"
         + "TESTX,Example stock,\u2014,1.000,\u2014,,,Stock,\n",
     )
-    with pytest.raises(CsvImportError, match="观察时间"):
-        vanguard(service, path)
     observed = datetime(2026, 12, 4, 23, 30, tzinfo=UTC)
-    preview = vanguard(service, path, observed_at=observed)
+    preview = vanguard(service, path)
     voo, money_fund, unpriced = preview.positions
     assert voo.observed_at == observed
     assert (voo.market_price, voo.market_value) == (Decimal("500"), Decimal("1000"))
@@ -172,45 +172,54 @@ def test_vanguard_overview_does_not_guess_nonstandard_security(local):
         raw,
         VANGUARD_OVERVIEW + "TEST XX,Example security,\u2014,1.000,\u2014,,,Stock,\n",
     )
-    with pytest.raises(CsvImportError, match="证券代码") as exc:
-        vanguard(service, path, observed_at=datetime(2026, 12, 4, 23, 30, tzinfo=UTC))
-    assert exc.value.row == 2
+    with pytest.raises(CsvImportError, match="没有可导入的记录.*证券代码"):
+        vanguard(service, path)
     assert path.exists() and count(db, "portfolio_position_snapshot") == 0
 
 
-def test_vanguard_overview_can_explicitly_skip_one_named_position(local):
+def test_vanguard_overview_skips_unrecognized_symbols_with_warning(local):
     db, raw, service = local
     text = (
         VANGUARD_OVERVIEW
         + "TEST WS,Example warrant,\u2014,1.000,\u2014,,,Stock,\n"
+        + ",Missing symbol,\u2014,1.000,\u2014,,,Stock,\n"
         + "VOO,Example ETF,$500.00,1.000,$500.00,,,ETF,\n"
     )
     path = write(raw, text, "Example Account - Overview.csv")
     before = path.read_bytes()
-    observed_at = datetime(2026, 12, 4, 23, 30, tzinfo=UTC)
-    preview = vanguard(
-        service, path, observed_at=observed_at, skip_position_symbol="test ws"
-    )
+    preview = vanguard(service, path)
     assert [p.symbol for p in preview.positions] == ["VOO"]
     assert any(
         "第 2 行" in warning and "TEST WS" in warning for warning in preview.warnings
     )
+    assert any("第 3 行" in warning and "缺少" in warning for warning in preview.warnings)
     assert path.exists() and count(db, "portfolio_position_snapshot") == 0
     result = service.commit(preview, confirmation_token=preview.confirmation_token)
     assert result.positions_inserted == 1
     assert result.archive_path.read_bytes() == before
 
 
-def test_vanguard_skip_position_requires_exact_match(local):
+def test_vanguard_overview_uses_dst_and_chicago_snapshot_date(local):
+    _, raw, service = local
+    header = VANGUARD_OVERVIEW.replace("12/04/2026 06:30 p.m.", "07/04/2026 12:30 a.m.")
+    path = write(raw, header + "VOO,Fund,$500,1,$500,,,ETF,\n")
+    (position,) = vanguard(service, path).positions
+    assert position.observed_at == datetime(2026, 7, 4, 4, 30, tzinfo=UTC)
+    assert position.snapshot_date == date(2026, 7, 3)
+
+
+def test_vanguard_overview_does_not_silently_override_explicit_time(local):
     _, raw, service = local
     path = write(raw, VANGUARD_OVERVIEW + "VOO,Fund,$500,1,$500,,,ETF,\n")
-    with pytest.raises(CsvImportError, match="未找到要排除的持仓"):
-        vanguard(
-            service,
-            path,
-            observed_at=datetime(2026, 12, 4, 23, 30, tzinfo=UTC),
-            skip_position_symbol="VO",
-        )
+    with pytest.raises(CsvImportError, match="与.*表头.*不一致"):
+        vanguard(service, path, observed_at=datetime(2026, 12, 5, tzinfo=UTC))
+
+
+def test_vanguard_does_not_skip_quantity_errors_for_recognized_symbols(local):
+    _, raw, service = local
+    path = write(raw, VANGUARD_OVERVIEW + "VOO,Fund,$500,broken,$500,,,ETF,\n")
+    with pytest.raises(CsvImportError, match="quantity"):
+        vanguard(service, path)
 
 
 def test_vanguard_skip_does_not_bypass_account_boundaries(local):
@@ -225,7 +234,6 @@ def test_vanguard_skip_does_not_bypass_account_boundaries(local):
             service,
             path,
             observed_at=datetime(2026, 12, 4, 23, 30, tzinfo=UTC),
-            skip_position_symbol="TEST WS",
         )
 
 
@@ -544,15 +552,25 @@ def test_cli_reports_skipped_vanguard_position_before_confirmation(
         str(path),
         "--db",
         str(raw.parent / "test.duckdb"),
-        "--observed-at",
-        "2026-12-04T18:30:00-05:00",
-        "--skip-position-symbol",
-        "TEST WS",
     ]
     assert cli.main(args) == 0
     output = capsys.readouterr().out
     assert "第 2 行" in output and "TEST WS" in output and "已取消" in output
     assert path.exists() and count(db, "portfolio_position_snapshot") == 0
+
+
+def test_import_script_runs_without_pythonpath():
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    result = subprocess.run(
+        [sys.executable, "-E", "scripts/import_broker_csv.py", "--help"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    assert b"VANGUARD" in result.stdout
 
 
 def test_all_private_import_folders_are_gitignored():

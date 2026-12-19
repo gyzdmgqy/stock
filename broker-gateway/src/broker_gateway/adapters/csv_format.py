@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 from shared.enums import TransactionType
@@ -18,6 +19,7 @@ class CsvFormat:
     aliases: dict[str, tuple[str, ...]]
     rejected_header: tuple[frozenset[str], str] | None = None
     header_key: Callable[[str], str] = label
+    parse_observed_at: Callable[[list[str]], datetime | None] | None = None
 
     def rejection(self, header: list[str]) -> str | None:
         if self.rejected_header is None:

@@ -56,8 +56,16 @@ def read_rows(data: bytes, transactions: CsvFormat, positions: CsvFormat):
                     continue
                 if schema.section in seen:
                     raise validation("检测到重复数据段，可能包含多个账户。", row)
+                try:
+                    observed_at = (
+                        schema.parse_observed_at(cells)
+                        if schema.parse_observed_at is not None
+                        else None
+                    )
+                except ValueError as exc:
+                    raise validation("表头的观察时间无效或不唯一。", row) from exc
                 seen.add(schema.section)
-                active = schema.section, columns
+                active = schema.section, columns, observed_at
                 header_size = len(cells)
                 break
             else:
@@ -72,7 +80,7 @@ def read_rows(data: bytes, transactions: CsvFormat, positions: CsvFormat):
                     raise CsvImportError(
                         ErrorType.CSV_PARSE_ERROR, "列数超过表头。", row=row
                     )
-                section, columns = active
+                section, columns, observed_at = active
                 fields = {}
                 for field, indices in columns.items():
                     values = {
@@ -83,7 +91,7 @@ def read_rows(data: bytes, transactions: CsvFormat, positions: CsvFormat):
                     if len(values) > 1:
                         raise validation(f"{field} 的对应列有冲突。", row)
                     fields[field] = next(iter(values), "")
-                yield section, row, fields
+                yield section, row, fields, observed_at
     except csv.Error as exc:
         raise CsvImportError(
             ErrorType.CSV_PARSE_ERROR, "CSV 引号或字段格式无效。", row=reader.line_num

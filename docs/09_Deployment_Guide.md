@@ -428,15 +428,14 @@ imports/raw/schwab/
 imports/raw/vanguard/
 ```
 
-按[券商 CSV 使用说明](../broker-gateway/README.md)设置本地模块路径，再运行导入命令。例如 Windows PowerShell：
+从仓库根目录运行[券商 CSV 导入脚本](../broker-gateway/README.md)，无须设置本地模块路径。例如 Windows PowerShell：
 
 ```powershell
-$env:PYTHONPATH = "broker-gateway/src;investment-journal/src;."
-.\.venv\Scripts\python.exe -m broker_gateway.csv_import SCHWAB SCHWAB_ROTH imports/raw/schwab/transactions.csv
-.\.venv\Scripts\python.exe -m broker_gateway.csv_import VANGUARD VANGUARD_ROTH imports/raw/vanguard/transactions.csv
+./.venv/Scripts/python.exe scripts/import_broker_csv.py SCHWAB SCHWAB_ROTH imports/raw/schwab/transactions.csv
+./.venv/Scripts/python.exe scripts/import_broker_csv.py VANGUARD VANGUARD_ROTH 'imports/raw/vanguard/positions.csv'
 ```
 
-预览确认前不写入数据库，确认并成功提交后才归档。持仓和现金导入必须附实际的 `--observed-at`。
+预览确认前不写入数据库，确认并成功提交后才归档。Vanguard `Overview` 自动读取表头时间；没有可读取时间的持仓或现金文件才需要补充 `--observed-at`。
 
 ---
 

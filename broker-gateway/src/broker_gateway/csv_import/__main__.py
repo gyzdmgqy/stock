@@ -24,17 +24,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--observed-at",
         type=datetime.fromisoformat,
-        help="持仓或现金观察时间，使用含时区的 ISO 格式",
+        help="表头无观察时间时，为持仓或现金提供含时区的 ISO 时间",
     )
     parser.add_argument(
         "--verify-source-account",
         action="store_true",
         help="以不回显的方式输入并核对 CSV 中的券商账户号",
-    )
-    parser.add_argument(
-        "--skip-position-symbol",
-        metavar="SYMBOL",
-        help="仅 Vanguard：按 CSV 原始代码排除一条已确认不导入的持仓",
     )
     args = parser.parse_args(argv)
     if not args.db.is_file():
@@ -52,7 +47,6 @@ def main(argv: list[str] | None = None) -> int:
                 account_id=args.account_id,
                 observed_at=args.observed_at,
                 source_account=source_account,
-                skip_position_symbol=args.skip_position_symbol,
             )
             print(json.dumps(preview.review_payload(), ensure_ascii=False, indent=2))
             if (
