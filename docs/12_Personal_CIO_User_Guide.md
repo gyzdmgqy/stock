@@ -29,14 +29,16 @@ python -m venv .venv
 从券商导出单一账户的持仓或交易文件，保存在 `imports/raw/schwab/` 或 `imports/raw/vanguard/`。首次使用真实导出时先看预览，核对列名、账户、标的、方向、数量和金额。首版适配已用合成样本验证，尚不能保证覆盖券商页面的所有导出格式。支持的列名见[券商网关说明](../broker-gateway/README.md)。
 
 ```powershell
-# 交易 CSV：把示例文件名换成实际文件名。
+# 以下命令按文件选用，不必逐行执行。请核对本地账户 ID，并换成实际文件名。
+# 交易 CSV
 ./.venv/Scripts/python.exe scripts/import_broker_csv.py SCHWAB SCHWAB_ROTH imports/raw/schwab/transactions.csv
 ./.venv/Scripts/python.exe scripts/import_broker_csv.py VANGUARD VANGUARD_ROTH imports/raw/vanguard/transactions.csv
 
 # Vanguard Overview：自动读取表头的美东时间。
 ./.venv/Scripts/python.exe scripts/import_broker_csv.py VANGUARD VANGUARD_ROTH 'imports/raw/vanguard/positions.csv'
 
-# 无法从表头取得时间的持仓或现金文件：补充实际观察时间。
+# Schwab 持仓：将示例时间替换为文件首行 as of 对应的实际时间（含时区偏移）。
+# 其他无法自动读取时间的持仓或现金文件也需要 --observed-at。
 ./.venv/Scripts/python.exe scripts/import_broker_csv.py SCHWAB SCHWAB_ROTH imports/raw/schwab/positions.csv --observed-at '2026-06-08T15:00:00-05:00'
 ```
 
